@@ -1,6 +1,6 @@
 # Unusual Suspects clue helper
 
-A small userscript for Neal.fun that scans the visible page text for a starter set of animated and children's-show character names (including Shrek), then offers a panel with candidates and a **Find on page** highlight. It does not click an answer or submit the game for you; clues can be indirect, so treat matches as hints.
+A lightweight userscript for Neal.fun’s Unusual Suspects page. It looks for a small starter set of animated and children’s-show character clues (including Shrek), shows candidate matches, and can highlight a matching suspect card. Matching is debounced to avoid rescanning on every page mutation. **Auto-pick is opt-in** via the checkbox, and only runs when one candidate has at least two clue matches and leads the next candidate. Because indirect clues can be ambiguous, verify the guess before enabling auto-pick.
 
 ## Install
 

@@ -1,88 +1,113 @@
 // ==UserScript==
 // @name         Unusual Suspects clue helper
 // @namespace    arena.unusual-suspects-helper
-// @version      1.0.0
-// @description  Highlights likely animated and children's-show characters from visible clues on Neal.fun's Unusual Suspects.
-// @match        https://neal.fun/*
-// @grant        GM_addStyle
+// @version      2.0.0
+// @description  Lightweight, throttled clue matching for Neal.fun Unusual Suspects.
+// @match        https://neal.fun/unusual-suspects/*
+// @run-at       document-idle
+// @grant        none
 // ==/UserScript==
 
 (() => {
   'use strict';
+  if (window.top !== window || document.querySelector('#us-helper')) return;
 
-  // Character aliases are deliberately explicit: clues are often broad, so the helper
-  // offers candidates rather than silently submitting an answer.
-  const characters = [
-    ['Shrek', ['shrek']], ['Donkey', ['donkey']], ['Fiona', ['fiona']],
-    ['Puss in Boots', ['puss in boots']], ['Po', ['kung fu panda', 'po']],
-    ['Pikachu', ['pikachu']], ['SpongeBob', ['spongebob', 'sponge bob']],
-    ['Patrick Star', ['patrick star']], ['Mickey Mouse', ['mickey mouse']],
-    ['Minnie Mouse', ['minnie mouse']], ['Elsa', ['elsa', 'frozen']],
-    ['Buzz Lightyear', ['buzz lightyear']], ['Woody', ['woody', 'toy story']],
-    ['Mario', ['mario']], ['Luigi', ['luigi']], ['Sonic', ['sonic']],
-    ['Peppa Pig', ['peppa pig']], ['Bluey', ['bluey']], ['Dora', ['dora the explorer']],
-    ['Scooby-Doo', ['scooby-doo', 'scooby doo']], ['Tom', ['tom and jerry']],
-    ['Jerry', ['tom and jerry']], ['Bugs Bunny', ['bugs bunny']],
-    ['Winnie the Pooh', ['winnie the pooh', 'pooh']], ['Minion', ['minion']],
-    ['Gru', ['gru', 'despicable me']], ['Lightning McQueen', ['lightning mcqueen', 'cars']],
-    ['Ariel', ['ariel', 'little mermaid']], ['Cinderella', ['cinderella']],
-    ['Homer Simpson', ['homer simpson', 'the simpsons']], ['Bart Simpson', ['bart simpson']],
-    ['Yoda', ['yoda', 'star wars']], ['Darth Vader', ['darth vader']],
-    ['Harry Potter', ['harry potter']], ['Wednesday Addams', ['wednesday addams']],
-    ['The Grinch', ['grinch']], ['Wall-E', ['wall-e', 'walle']], ['Stitch', ['stitch', ' lilo']],
+  // Traits are deliberately distinctive and conservative. Add terms here as you
+  // encounter clues; no hidden game data or network requests are used.
+  const profiles = [
+    { name: 'Shrek', aliases: ['shrek'], traits: ['ogre', 'swamp', 'fairy tale', 'fairytale', 'green skin', 'green creature', 'onion'] },
+    { name: 'Donkey', aliases: ['donkey'], traits: ['talking donkey', 'dragon', 'shrek'] },
+    { name: 'Fiona', aliases: ['fiona'], traits: ['ogre', 'princess', 'shrek'] },
+    { name: 'Puss in Boots', aliases: ['puss in boots'], traits: ['swashbuckling cat', 'sword', 'boots', 'shrek'] },
+    { name: 'Po', aliases: ['kung fu panda', 'po'], traits: ['panda', 'kung fu', 'noodles'] },
+    { name: 'Pikachu', aliases: ['pikachu'], traits: ['electric mouse', 'pokemon', 'lightning bolt', 'yellow mouse'] },
+    { name: 'SpongeBob', aliases: ['spongebob', 'sponge bob'], traits: ['sponge', 'bikini bottom', 'pineapple', 'under the sea'] },
+    { name: 'Patrick Star', aliases: ['patrick star'], traits: ['pink starfish', 'starfish', 'bikini bottom'] },
+    { name: 'Mickey Mouse', aliases: ['mickey mouse'], traits: ['mouse ears', 'disney', 'mouse'] },
+    { name: 'Elsa', aliases: ['elsa'], traits: ['ice powers', 'frozen', 'snow queen', 'let it go'] },
+    { name: 'Buzz Lightyear', aliases: ['buzz lightyear'], traits: ['space ranger', 'to infinity', 'toy story'] },
+    { name: 'Woody', aliases: ['woody'], traits: ['cowboy', 'toy story', 'pull string'] },
+    { name: 'Mario', aliases: ['mario'], traits: ['plumber', 'mushroom kingdom', 'nintendo'] },
+    { name: 'Luigi', aliases: ['luigi'], traits: ['green plumber', 'mansion', 'mario'] },
+    { name: 'Sonic', aliases: ['sonic'], traits: ['blue hedgehog', 'supersonic', 'rings'] },
+    { name: 'Peppa Pig', aliases: ['peppa pig'], traits: ['pig', 'muddy puddles', 'snorts'] },
+    { name: 'Bluey', aliases: ['bluey'], traits: ['blue heeler', 'heeler', 'australian dog'] },
+    { name: 'Dora', aliases: ['dora the explorer'], traits: ['backpack', 'map', 'explorer'] },
+    { name: 'Scooby-Doo', aliases: ['scooby-doo', 'scooby doo'], traits: ['mystery machine', 'talking dog', 'scooby snack'] },
+    { name: 'Bugs Bunny', aliases: ['bugs bunny'], traits: ['carrot', 'wascally wabbit', 'looney tunes'] },
+    { name: 'Winnie the Pooh', aliases: ['winnie the pooh', 'pooh'], traits: ['honey', 'hundred acre wood', 'bear'] },
+    { name: 'Minion', aliases: ['minion'], traits: ['yellow henchman', 'overalls', 'banana', 'goggles'] },
+    { name: 'Gru', aliases: ['gru'], traits: ['despicable me', 'supervillain', 'minions'] },
+    { name: 'Lightning McQueen', aliases: ['lightning mcqueen'], traits: ['race car', 'kaching', 'cars'] },
+    { name: 'Ariel', aliases: ['ariel'], traits: ['mermaid', 'under the sea', 'little mermaid'] },
+    { name: 'Cinderella', aliases: ['cinderella'], traits: ['glass slipper', 'pumpkin carriage', 'midnight'] },
+    { name: 'Homer Simpson', aliases: ['homer simpson'], traits: ['springfield', 'donuts', 'the simpsons'] },
+    { name: 'Bart Simpson', aliases: ['bart simpson'], traits: ['springfield', 'skateboard', 'the simpsons'] },
+    { name: 'Yoda', aliases: ['yoda'], traits: ['jedi', 'force', 'dagobah', 'star wars'] },
+    { name: 'Darth Vader', aliases: ['darth vader'], traits: ['sith', 'force', 'black helmet', 'star wars'] },
+    { name: 'Harry Potter', aliases: ['harry potter'], traits: ['wizard', 'hogwarts', 'lightning scar'] },
+    { name: 'The Grinch', aliases: ['grinch'], traits: ['who-ville', 'christmas', 'stole christmas'] },
+    { name: 'Wall-E', aliases: ['wall-e', 'walle'], traits: ['robot', 'earth', 'eve'] },
+    { name: 'Stitch', aliases: ['stitch'], traits: ['experiment 626', 'ohana', 'blue alien'] },
   ];
+  const norm = s => (s || '').toLowerCase().replace(/[^a-z0-9 -]/g, ' ').replace(/\s+/g, ' ').trim();
+  const esc = s => (window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/[^a-zA-Z0-9_-]/g, ''));
+  const css = `#us-helper{position:fixed;z-index:2147483647;right:14px;bottom:14px;width:min(330px,calc(100vw - 28px));max-height:42vh;overflow:auto;padding:12px;border-radius:12px;background:#171923;color:#f8fafc;box-shadow:0 8px 30px #0008;font:13px/1.4 system-ui,sans-serif}#us-helper *{box-sizing:border-box}#us-helper h3{font-size:15px;margin:0 0 4px}#us-helper p{margin:4px 0;color:#cbd5e1}#us-helper .us-row{padding:6px 8px;margin-top:5px;border:1px solid #475569;border-radius:8px}#us-helper button{color:white;background:#4f46e5;border:0;border-radius:6px;padding:5px 8px;cursor:pointer}#us-helper .us-close{float:right;background:#334155;padding:2px 7px}#us-helper label{display:flex;gap:7px;align-items:center;margin-top:8px}.us-helper-mark{outline:3px solid #facc15!important;outline-offset:2px!important}`;
+  const st = document.createElement('style'); st.textContent = css; (document.head || document.documentElement).append(st);
+  const panel = document.createElement('aside'); panel.id = 'us-helper';
+  panel.innerHTML = '<button class="us-close" aria-label="Close">×</button><h3>Suspect clue helper</h3><p>Automatic matching is cautious and may not solve indirect clues. Nothing is submitted unless you enable auto-pick.</p><div class="us-results">Waiting for game content…</div><label><input type="checkbox" class="us-auto"> Auto-pick a clear match</label>';
+  (document.body || document.documentElement).append(panel);
+  panel.querySelector('.us-close').addEventListener('click', () => { panel.remove(); st.remove(); });
 
-  const style = `
-    #us-helper { position: fixed; z-index: 2147483647; right: 18px; bottom: 18px; width: 300px;
-      max-height: 55vh; overflow: auto; padding: 14px; border-radius: 14px; color: #f8fafc;
-      background: #171923; box-shadow: 0 10px 35px #0008; font: 14px/1.45 system-ui, sans-serif; }
-    #us-helper * { box-sizing: border-box; }
-    #us-helper h3 { margin: 0 0 5px; font-size: 16px; }
-    #us-helper p { margin: 4px 0 10px; color: #cbd5e1; }
-    #us-helper .us-result { padding: 8px 9px; margin: 6px 0; border: 1px solid #475569; border-radius: 9px; }
-    #us-helper .us-empty { color: #cbd5e1; }
-    #us-helper button { cursor: pointer; color: white; background: #4f46e5; border: 0; border-radius: 8px; padding: 7px 10px; }
-    #us-helper .us-close { float: right; background: #334155; padding: 3px 8px; }
-    .us-match-outline { outline: 4px solid #facc15 !important; outline-offset: 3px !important; }
-  `;
-  if (typeof GM_addStyle === 'function') GM_addStyle(style);
-  else { const s = document.createElement('style'); s.textContent = style; document.head.append(s); }
-
-  const panel = document.createElement('aside');
-  panel.id = 'us-helper';
-  panel.innerHTML = '<button class="us-close" aria-label="Close helper">×</button><h3>Animated-character clue helper</h3><p>Scans visible page text and highlights matching names. Check the clues yourself before choosing.</p><div class="us-results"></div>';
-  document.body.append(panel);
-  panel.querySelector('.us-close').addEventListener('click', () => panel.remove());
-
-  function scan() {
-    if (!panel.isConnected) return;
-    const pageCopy = document.body.cloneNode(true);
-    pageCopy.querySelector('#us-helper')?.remove();
-    const text = (pageCopy.innerText || pageCopy.textContent || '').toLowerCase();
-    const hits = characters.filter(([, aliases]) => aliases.some(alias => text.includes(alias)));
-    const results = panel.querySelector('.us-results');
-    results.replaceChildren();
-    if (!hits.length) {
-      const empty = document.createElement('div'); empty.className = 'us-empty';
-      empty.textContent = 'No known character names found in the visible text yet. This is a small starter list; clues may be indirect.';
-      results.append(empty); return;
+  let timer = 0, lastStamp = '', autoStamp = '';
+  function findTarget(profile) {
+    const nodes = document.querySelectorAll('button,[role="button"],img,[aria-label],[title]');
+    for (const el of nodes) {
+      if (panel.contains(el)) continue;
+      const blob = norm([el.innerText, el.getAttribute('aria-label'), el.getAttribute('title'), el.getAttribute('alt')].join(' '));
+      if (profile.aliases.some(a => blob.includes(norm(a)))) return el.closest('button,[role="button"]') || el;
     }
-    for (const [name, aliases] of hits) {
-      const row = document.createElement('div'); row.className = 'us-result';
-      const label = document.createElement('strong'); label.textContent = name;
-      const button = document.createElement('button'); button.textContent = 'Find on page';
-      button.style.float = 'right';
-      button.addEventListener('click', () => {
-        document.querySelectorAll('.us-match-outline').forEach(el => el.classList.remove('us-match-outline'));
-        const candidates = [...document.querySelectorAll('button,[role="button"],img,[aria-label],*[title]')];
-        const target = candidates.find(el => aliases.some(a => `${el.innerText || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''} ${el.getAttribute('alt') || ''}`.toLowerCase().includes(a)));
-        if (target) { target.classList.add('us-match-outline'); target.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
-        else label.textContent = `${name} — matching page card not detected`;
-      });
-      row.append(label, button); results.append(row);
+    return null;
+  }
+  function run() {
+    timer = 0;
+    if (!panel.isConnected || !document.body) return;
+    // Read only rendered text; never clone the DOM or inspect framework internals.
+    const text = norm([...document.body.querySelectorAll('h1,h2,h3,p,li,button,[role="button"],[aria-label],img')]
+      .filter(el => !panel.contains(el) && el.getClientRects().length)
+      .map(el => [el.innerText, el.getAttribute('aria-label'), el.getAttribute('alt'), el.getAttribute('title')].join(' ')).join(' '));
+    if (!text || text === lastStamp) return;
+    lastStamp = text;
+    const ranked = profiles.map(p => ({ profile: p, score: p.traits.reduce((n, trait) => n + (text.includes(norm(trait)) ? 1 : 0), 0), named: p.aliases.some(a => text.includes(norm(a))) }))
+      .filter(x => x.score > 0 || x.named)
+      .sort((a, b) => Number(b.named) - Number(a.named) || b.score - a.score)
+      .slice(0, 5);
+    const results = panel.querySelector('.us-results'); results.replaceChildren();
+    if (!ranked.length) { results.textContent = 'No distinctive known clue found. This character list is only a starter set.'; return; }
+    for (const item of ranked) {
+      const row = document.createElement('div'); row.className = 'us-row';
+      const title = document.createElement('strong'); title.textContent = `${item.profile.name}${item.score ? ` · ${item.score} clue match${item.score === 1 ? '' : 'es'}` : ''}`;
+      row.append(title);
+      const target = findTarget(item.profile);
+      if (target) {
+        const button = document.createElement('button'); button.textContent = 'Highlight'; button.style.float = 'right';
+        button.addEventListener('click', () => { document.querySelectorAll('.us-helper-mark').forEach(n => n.classList.remove('us-helper-mark')); target.classList.add('us-helper-mark'); });
+        row.append(button);
+      }
+      results.append(row);
+    }
+    // Only click when one profile has at least two distinctive trait matches and
+    // clearly leads. This stays opt-in because a wrong guess advances the game.
+    const best = ranked[0], next = ranked[1];
+    const key = `${text.slice(0, 800)}|${best.profile.name}`;
+    if (panel.querySelector('.us-auto').checked && best.score >= 2 && (!next || best.score > next.score) && autoStamp !== key) {
+      const target = findTarget(best.profile);
+      if (target && target !== panel && typeof target.click === 'function') { autoStamp = key; target.click(); }
     }
   }
-
-  scan();
-  new MutationObserver(() => scan()).observe(document.body, { childList: true, subtree: true, characterData: true });
+  function schedule() { if (!timer) timer = window.setTimeout(run, 350); }
+  const observer = new MutationObserver(schedule);
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['alt', 'aria-label', 'title'] });
+  panel.querySelector('.us-auto').addEventListener('change', schedule);
+  schedule();
 })();
